@@ -1,0 +1,105 @@
+One SHA-256 round through RENESIS v92.6 (adiabatic synthesis), 2026-12-17.
+
+Input: the round function from kaito-zero/qbtc-asic-miner rtl/qbtc_pkg.sv
+(sha256_round), wrapped as pure combinational logic, 288 inputs, 256 outputs.
+Yosys 0.33: 1,317 two-input gates (NAND 627, XOR 293, XNOR 206, OR 96,
+AND 63, NOT 32), written as BLIF. RENESIS re-counts it as 7,394 gates after
+its own decomposition. Every mapping below passed the tool's equivalence
+check against the original netlist.
+
+Energy is the tool's switched-capacitance model, per cycle, in its own
+technology file. The absolute numbers are not comparable to a real ASIC
+(117 rounds x 10 pJ is 1.2 nJ a hash in this model; a 5 nm SHA-256 ASIC is
+about 20 pJ a hash). Only the ratios mean anything.
+
+                             NOR baseline   tgate_sl6 (default)   ratio    2LAL
+  SHA-256 round, 7,394 g       69.14 pJ          10.04 pJ          0.145   64.36 pJ
+  c432,   171 g                 3.85 pJ           0.71 pJ          0.184
+  c1355,  518 g                12.19 pJ           1.58 pJ          0.130
+  c7552, 2381 g                47.56 pJ           6.83 pJ          0.143
+
+Activity-energy ratios: SHA 0.164, c432 0.146, c1355 0.117, c7552 0.141.
+
+What this says: in this model, a SHA-256 round gets the same ~7x reduction
+from adiabatic mapping as ordinary benchmark logic. The expectation that a
+hash, which destroys information by design, would benefit less than other
+logic is NOT borne out by this tool's accounting. 2LAL (fully adiabatic,
+Frank) comes out at 0.93 of the baseline, i.e. nearly no gain, with 34,002
+devices against 8,898.
+
+What it does not say: whether the per-cycle figure bills the eventual
+erasure of the garbage outputs that making the round reversible creates.
+The abstract says erasing in an adiabatic gate costs a full CV2; where in
+the flow that is charged for a pipelined round that discards its garbage
+every cycle is the question to put to the author. Resonator (power-clock)
+losses are outside the model entirely, and in real adiabatic hardware they
+are the dominant term.
+
+Not in the tool's benchmark set: it is ISCAS-85/89 plus a few others, with
+no cryptographic hash. This is the first such data point.
+
+
+
+Follow-up, 2026-12-18 00:xx: where the erasure cost goes, from the source.
+
+The per-cycle figure is cv2_cycle_pJ in scripts_adiabatic/tech_map.py
+(energy_report): the switched capacitance of the mapped circuit times V2,
+"every gate swings one rail per evaluation". It is a CV2 BUDGET. The
+adiabatic dissipation the tool itself derives from it is adia_pJ_r01 /
+adia_pJ_r001: the budget times a ramp ratio of 0.1 or 0.01, plus a
+per-family nonadiabatic_residue that is 0 for tgate_sl6, 2LAL and S2LAL.
+So the 0.145 ratio above is a ratio of switched capacitance, and the
+adiabatic recovery multiplies on top of it.
+
+Erasure is NOT in that figure. It is reported separately
+(adiabatic_synth.py, erase_cost_J = garbage_lines * kT ln2): the Landauer
+floor, about 3e-21 J a bit, i.e. nothing next to picojoules. The tool makes
+the circuit reversible so that no gate erases, and the garbage that creates
+is billed at the floor.
+
+Garbage lines, from csrc/rsynth with the adiabatic mode and the stats flag:
+  SHA-256 round   width 1140, outputs 256: 884 garbage lines
+  c432            width   83, outputs   7:  76 garbage lines
+
+A pipelined SHA-256 cannot carry 884 lines a stage for 117 stages; it has
+to discard them every cycle. Dumping a line non-adiabatically costs its
+node CV2 (c_out 3.4 fF, 1.1 V: 4.1 fJ a line), and that is not recovered:
+
+                         CV2 budget   logic at r=0.1   r=0.01   garbage dump
+  SHA-256 round             10.04 pJ        1.00 pJ     0.10 pJ     3.64 pJ
+  c432                       0.71 pJ        0.07 pJ     0.007 pJ    0.31 pJ
+
+For the round, the dump is 36% of the whole budget and 78-97% of what the
+circuit actually dissipates. For c432 it is 44% of the budget. So this is a
+property of the embedding, not of SHA-256: any circuit that must discard
+its garbage each cycle loses most of the gain this methodology reports.
+The alternative is Bennett uncomputation, which keeps the energy but
+roughly doubles the logic.
+
+What this tool cannot settle: whether the result still beats a well-made
+static CMOS round. Its baseline is a NOR netlist mapped onto transmission
+gates (37,324 devices), not an optimised CMOS netlist (ours is 1,317 gates,
+of order 6,000 transistors). That comparison needs both on the same process
+in SPICE. The tool emits SPICE decks and SKY130 is open, which is the
+experiment Frank's S2LAL paper asked for.
+
+
+
+Not dumping the garbage: what Bennett uncomputation costs, same tool,
+csrc/rsynth with the stats flag (width is the line count, then gates):
+
+  mode        width   gates   garbage
+  adiabatic    1140    1765     884      (what the energy figures above map)
+  bennett      5954    5730       0      compute, copy out, uncompute
+  clean        6210   11588       0
+  hybrid       1156   30412     n/a
+
+So a garbage-free round is 3.2x the gates and 5.2x the lines of the one
+that dumps. If the CV2 budget scales with gates (an extrapolation: the
+Bennett netlist is an abstract reversible circuit, not technology-mapped),
+the round's budget goes from 10 to about 32 pJ and its dissipation at
+ramp 0.1 to about 3.2 pJ, against 1.0 + 3.6 = 4.6 pJ for the version that
+dumps; at ramp 0.01, about 0.3 pJ against 3.7. For a pipelined hash the
+garbage has to be uncomputed, not dumped, and the price of that is roughly
+three times the logic. Whether 3.2 pJ a round beats a static CMOS round on
+the same process is the SPICE question above.

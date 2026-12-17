@@ -1,0 +1,8 @@
+read_verilog -sv qbtc_pkg.sv
+read_verilog -sv round_comb.sv
+hierarchy -top sha256_round_comb
+proc; flatten; opt; techmap; opt
+abc -g AND,OR,XOR,NAND,NOR,XNOR
+opt_clean -purge
+stat
+write_blif -impltf -noalias sha256_round.blif
