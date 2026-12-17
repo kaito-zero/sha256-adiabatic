@@ -1,0 +1,8 @@
+read_liberty -lib ../cmos/sky130_hd_tt_nolp.lib
+read_verilog -sv add32.sv
+hierarchy -top add32
+proc; flatten; opt; techmap; opt
+abc -liberty ../cmos/sky130_hd_tt_nolp.lib
+opt_clean -purge
+stat -liberty ../cmos/sky130_hd_tt_nolp.lib
+write_verilog -noattr add32_sky130.v

@@ -1,0 +1,10 @@
+read_liberty -lib sky130_hd_tt_nolp.lib
+read_verilog -sv ../../qbtc_pkg.sv
+read_verilog -sv ../../round_comb.sv
+hierarchy -top sha256_round_comb
+proc; flatten; opt; techmap; opt
+abc -liberty sky130_hd_tt_nolp.lib
+opt_clean -purge
+stat -liberty sky130_hd_tt_nolp.lib
+
+write_verilog -noattr round_sky130.v

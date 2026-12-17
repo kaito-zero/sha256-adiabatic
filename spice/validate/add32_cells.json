@@ -1,0 +1,32 @@
+{
+ "sky130_fd_sc_hd__xnor2_1": {
+  "count": 61,
+  "load_fF": 4.781934426229508,
+  "e_per_eval_fJ": 8.34488
+ },
+ "sky130_fd_sc_hd__nand2_1": {
+  "count": 2,
+  "load_fF": 3.9565,
+  "e_per_eval_fJ": 3.0726
+ },
+ "sky130_fd_sc_hd__nor2_1": {
+  "count": 1,
+  "load_fF": 1.7060000000000002,
+  "e_per_eval_fJ": 1.7064700000000002
+ },
+ "sky130_fd_sc_hd__xor2_1": {
+  "count": 2,
+  "load_fF": 4.781000000000001,
+  "e_per_eval_fJ": 7.51202
+ },
+ "sky130_fd_sc_hd__o21ai_0": {
+  "count": 1,
+  "load_fF": 7.56,
+  "e_per_eval_fJ": 7.41411
+ },
+ "sky130_fd_sc_hd__maj3_1": {
+  "count": 29,
+  "load_fF": 7.460344827586207,
+  "e_per_eval_fJ": 11.461500000000001
+ }
+}

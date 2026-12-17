@@ -1,0 +1,69 @@
+{
+ "cmos_pJ": 7.2700000000000005,
+ "dump_pJ": 8.59248,
+ "rows": [
+  {
+   "ramp_ns": 0.2,
+   "cycle_ns": 0.8,
+   "adiabatic_pJ": 13.447947809999999,
+   "with_dump_pJ": 22.040427809999997,
+   "bennett_pJ": 43.033432991999994
+  },
+  {
+   "ramp_ns": 0.5,
+   "cycle_ns": 2.0,
+   "adiabatic_pJ": 5.97696456,
+   "with_dump_pJ": 14.569444559999999,
+   "bennett_pJ": 19.126286592000003
+  },
+  {
+   "ramp_ns": 1.0,
+   "cycle_ns": 4.0,
+   "adiabatic_pJ": 3.216604755,
+   "with_dump_pJ": 11.809084754999999,
+   "bennett_pJ": 10.293135216000001
+  },
+  {
+   "ramp_ns": 2.0,
+   "cycle_ns": 8.0,
+   "adiabatic_pJ": 1.834384986,
+   "with_dump_pJ": 10.426864986,
+   "bennett_pJ": 5.870031955200001
+  },
+  {
+   "ramp_ns": 5.0,
+   "cycle_ns": 20.0,
+   "adiabatic_pJ": 1.0981844865000001,
+   "with_dump_pJ": 9.690664486500001,
+   "bennett_pJ": 3.5141903568000004
+  },
+  {
+   "ramp_ns": 10.0,
+   "cycle_ns": 40.0,
+   "adiabatic_pJ": 1.002826845,
+   "with_dump_pJ": 9.595306845,
+   "bennett_pJ": 3.2090459040000003
+  },
+  {
+   "ramp_ns": 20.0,
+   "cycle_ns": 80.0,
+   "adiabatic_pJ": 1.214959614,
+   "with_dump_pJ": 9.807439614,
+   "bennett_pJ": 3.8878707648000006
+  },
+  {
+   "ramp_ns": 50.0,
+   "cycle_ns": 200.0,
+   "adiabatic_pJ": 2.031070827,
+   "with_dump_pJ": 10.623550827,
+   "bennett_pJ": 6.499426646400001
+  },
+  {
+   "ramp_ns": 100.0,
+   "cycle_ns": 400.0,
+   "adiabatic_pJ": 3.28638732,
+   "with_dump_pJ": 11.87886732,
+   "bennett_pJ": 10.516439424
+  }
+ ]
+}

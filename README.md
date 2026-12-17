@@ -1,63 +1,75 @@
-# One SHA-256 round through adiabatic synthesis
+# Reversible SHA-256 on an open 130 nm process
 
-An independent experiment. It takes the SHA-256 round function from the
-QBTC ASIC miner, synthesizes it to a gate netlist, and runs it through
-RENESIS, an energy-aware synthesis tool for adiabatic and reversible
-logic, to see what adiabatic mapping does for a cryptographic hash.
+Whether energy-recovery (adiabatic, reversible) logic lowers the energy
+of a SHA-256 round below static CMOS on the same process, under the
+conditions a mining pipeline imposes. Both sides are measured in SPICE
+with the SKY130 transistor models, and the answer comes with the three
+conditions it depends on.
 
-RENESIS is by Mitchell A. Thornton and is published at
-https://github.com/mitch-thornton/renesis-low-energy-circuit-synthesis
-under the MIT license, with a patent notice that covers commercial use.
-This repository does not include any of its code. The numbers here were
-produced by running it, version 92.6, on the netlist in this repository.
+An independent study. The round function is the one in the QBTC ASIC
+miner at https://github.com/kaito-zero/qbtc-asic-miner. The adiabatic
+mapping is produced by RENESIS (Mitchell A. Thornton, SMU,
+https://github.com/mitch-thornton/renesis-low-energy-circuit-synthesis,
+MIT license with a patent notice for commercial use); none of its code
+is included here, only the netlists it was given and the numbers it
+returned.
+
+## The result in one paragraph
+
+On SKY130 at 1.8 V a static CMOS SHA-256 round costs 7.3 to 8.5 pJ per
+evaluation. The adiabatic mapping of the same round costs 1.0 pJ of
+logic dissipation at its best power-clock ramp (10 ns, a 25 MHz
+pipeline) and 13 pJ at 1.25 GHz. But the reversible embedding leaves
+884 garbage lines beside the 256 outputs, and a pipeline has to discard
+them every cycle; discarding them costs 8.6 pJ, more than the whole CMOS
+round, so an adiabatic pipeline that discards never wins. Uncomputing
+them instead costs 2.1 to 3.2 times the logic and wins only below
+125 MHz, by 2 to 3.6 times at 25 MHz. And that win reaches the wall only
+if the power clock returns at least 85 to 94 percent of the energy it
+circulates, which is three times what CMOS spends; below that, CMOS
+wins at every ramp. The one reversible chip measured so far returned
+about half.
+
+Full numbers, method, validation and sensitivity: `spice-results.txt`.
+What was known before: `prior-work.txt`.
 
 ## What is here
 
-| File | What it is |
+| Path | What it is |
 |---|---|
-| qbtc_pkg.sv | The SHA-256 round function, as the miner defines it |
-| round_comb.sv | The round as pure combinational logic, 288 inputs, 256 outputs |
-| synth.ys | The Yosys script: 1,317 two-input gates, written as BLIF |
-| sha256_round.blif | The netlist RENESIS was given |
-| results.txt | Everything that came out, and where in the tool's source each figure comes from |
-
-## The short version
-
-The tool's headline figure for the round is a switched-capacitance budget
-of 10.0 pJ a cycle against 69.1 pJ for its NOR baseline, a ratio of 0.145.
-Three ISCAS-85 circuits run the same way give 0.130 to 0.184, so a hash
-gets the same reduction as ordinary logic in this model. Every mapping
-passed the tool's equivalence check.
-
-That figure does not include discarding the garbage lines that making the
-round reversible creates. There are 884 of them for 256 useful outputs. A
-pipelined hash has to discard them every cycle, and at one output-node CV2
-each that is 3.6 pJ, which is not recovered: 36 percent of the whole budget
-and most of what the circuit actually dissipates. The same holds for c432,
-so it is a property of the embedding rather than of SHA-256.
-
-Not discarding them, by Bennett uncomputation, costs 3.2 times the gates
-and 5.2 times the lines in the same tool. For a pipelined hash that is the
-price of the adiabatic gain.
-
-Whether the result beats a static CMOS round on the same process is not
-settled here. The tool's baseline is a NOR netlist mapped onto transmission
-gates, not an optimised CMOS netlist, and the comparison that would settle
-it needs both in SPICE on one process.
+| qbtc_pkg.sv, round_comb.sv | The SHA-256 round as pure combinational logic |
+| synth.ys, sha256_round.blif | Yosys to a generic gate netlist, the input RENESIS was given |
+| results.txt | The RENESIS runs: switched capacitance, garbage lines, Bennett cost, and where in its source each figure comes from |
+| spice/cmos | Static CMOS side: liberty filter, Yosys to sky130_fd_sc_hd, Verilog to SPICE with power pins |
+| spice/cells | Per-cell SPICE characterisation and the round sum |
+| spice/adia | The adiabatic cell with sky130 transistors, energy against ramp |
+| spice/validate | Cell sum against full-circuit SPICE on a 32-bit adder |
+| spice-results.txt | The same-process comparison, the power-clock analysis, validation, sensitivity |
 
 ## Reproducing
 
-Build RENESIS and CUDD as its documentation says, then:
+Tools: Yosys 0.33, ngspice 42, the sky130A PDK from `ciel` (libraries
+sky130_fd_sc_hd and sky130_fd_pr), RENESIS v92.6 with CUDD.
 
+    # generic netlist for RENESIS
     yosys -q -s synth.ys
+    # RENESIS, from its own tree
     PYTHONHASHSEED=0 ./csrc/renesis sha256_round.blif
     PYTHONHASHSEED=0 ./renesis --tech nor sha256_round.blif
     PYTHONHASHSEED=0 ./csrc/rsynth sha256_round.blif --mode adiabatic --stats
     PYTHONHASHSEED=0 ./csrc/rsynth sha256_round.blif --mode bennett --stats
+    # static CMOS side
+    cd spice/cmos
+    python3 filter_liberty.py $PDK/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
+    yosys -q -s synth_sky130.ys && python3 v2sp.py
+    cd ../cells && python3 charac.py
+    # adiabatic cell against ramp
+    cd ../adia && python3 gen_cell.py
+    # method check
+    cd ../validate && yosys -q -s synth.ys && python3 v2sp.py && python3 tb.py && ngspice -b tb_full.sp && python3 charac_add.py
 
-Yosys 0.33. The SHA-256 round comes from
-https://github.com/kaito-zero/qbtc-asic-miner.
+Paths inside the scripts assume the PDK at `~/.ciel/sky130A`.
 
 ## License
 
-MIT, see LICENSE.
+MIT, see LICENSE. The SKY130 PDK is Apache 2.0 and is not redistributed.

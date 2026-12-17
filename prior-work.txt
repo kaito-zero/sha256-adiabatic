@@ -1,0 +1,49 @@
+Prior work on adiabatic and reversible SHA-256, checked 2026-12-18.
+
+Directly on the topic:
+
+Gazziro and Assumpcao Jr., Universidade Federal do ABC, "A Hybrid Adiabatic
+SHA-256 Implementation as a Foundation for Energy-Efficient Cryptocurrency
+Mining Hardware", data on Zenodo 10.5281/zenodo.24488704, 24 Nov 2026.
+SKY130. The 32 Ch and 32 Maj cells of the compression are ECRL; registers,
+message expansion and the modular adders stay conventional digital models.
+Extracted capacitance: ECRL 10.36 pJ against static CMOS 15.09 pJ per
+compression, a 31.4 percent advantage (29.5 with timestep refinement);
+12.63 pJ once power-clock interconnect is included. Static CMOS baseline
+measured under the same generic device model. No garbage or Bennett
+discussion, no pipelining, no power-clock generator loss.
+
+What that leaves open, and what this work does:
+  the whole round adiabatic, adders included (the adders are most of a
+    round's switching);
+  the garbage lines a reversible embedding creates, their disposal cost
+    per cycle, and Bennett uncomputation as the alternative;
+  the pipelined setting mining actually uses, one round a stage;
+  real sky130 transistor models for both sides, not a generic model;
+  the power-clock loss as a parameter (ramp ratio or resonator Q), so the
+    result is a curve of where adiabatic wins, not one number.
+
+Adjacent:
+
+Parent, Roetteler, Svore, "Reversible circuit compilation with space
+constraints", arXiv 1510.00377 (2015). Revs compiler; reversible SHA-2
+among the test cases; pebble-game cleanup reduces space against Bennett's
+method by a large factor at moderate gate cost. Relevant to the garbage
+question: Bennett is not the only way to be garbage-free.
+
+arXiv 2603.25519, "Kardashev scale Quantum Computing for Bitcoin Mining"
+(Mar 2026): SHA-256 as a clean reversible oracle, compute, use, uncompute.
+Quantum setting, same discipline.
+
+Adiabatic crypto for side channels, not energy: 2-SPGAL one round of
+PRESENT-80 (NSF par 10320485); single-rail adiabatic CPA-resistant logic
+for medical devices (ResearchGate 357041781). Shows adiabatic cipher
+rounds have been built, with energy per cycle 30 to 80 percent lower than
+CMOS in those families, at low frequency.
+
+Not relevant but found: Zenodo 18365199 and 18365260 ("The Logical Reality
+of SHA-256 Reversibility", twin primes) make physics claims that do not
+follow from anything; not citable.
+
+Tool: RENESIS (Thornton, SMU, arXiv 2608.17139, Aug 2026). Our round is
+the first cryptographic hash through it as far as its benchmark set shows.

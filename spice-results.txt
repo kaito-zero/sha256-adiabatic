@@ -1,0 +1,201 @@
+Adiabatic SHA-256 on SKY130: one round, same process, both sides measured.
+2026-12-18.
+
+The question. Whether energy-recovery (adiabatic) logic lowers the energy
+of a SHA-256 round below static CMOS on the same process, under the
+conditions a mining pipeline imposes: one round a stage, a new input every
+cycle, nothing kept between cycles.
+
+The two sides.
+
+Static CMOS. The round function from kaito-zero/qbtc-asic-miner, mapped by
+Yosys 0.33 and ABC onto sky130_fd_sc_hd (tt corner, 1.8 V): 759 cells,
+7,501 um2. Each of the 15 cell types was simulated in ngspice 42 with the
+sky130 transistor models, 32 random input vectors at a 2 ns period, 50 ps
+edges, with the output loaded by that cell type's average fanout
+capacitance in this netlist from the liberty pin capacitances (2.4 to
+10.1 fF; primary outputs carry 5 fF for a pipeline register). Energy is
+the integral of supply current times voltage. The round is the sum over
+cell types of count times energy per evaluation.
+
+  Static CMOS round:  7.27 pJ per evaluation.
+
+Adiabatic. The same netlist through RENESIS v92.6 (tgate_sl6 family,
+dual-rail transmission-gate logic, four-phase power clock): 8,898 pass
+devices, 884 garbage lines beside the 256 outputs, equivalence-checked.
+The tool's own two-input cell (four transmission gates, one dual-rail
+output) was simulated with sky130 transistors (nfet w=1.0, pfet w=2.0,
+l=0.15 um), 1.8 V, 6 fF on each rail, the output switching every cycle,
+energy taken as the net drawn from the power-clock source over a cycle.
+The round is devices/4 times the cell figure, which assumes every device
+sees the cell's conditions; this is the same level of approximation as
+the tool's own capacitance model, with transistor physics put back.
+
+  Adiabatic cell, energy per cycle against power-clock ramp time:
+    ramp  0.2 ns   6.05 fJ      (cycle 0.8 ns)
+    ramp  0.5 ns   2.69 fJ
+    ramp    1 ns   1.45 fJ
+    ramp    2 ns   0.83 fJ
+    ramp    5 ns   0.49 fJ
+    ramp   10 ns   0.45 fJ      minimum, cycle 40 ns, 25 MHz
+    ramp   20 ns   0.55 fJ
+    ramp   50 ns   0.91 fJ      leakage now dominates
+    ramp  100 ns   1.48 fJ
+  A conventional switch of one such rail is 9.72 fJ (half CV2), so the
+  cell recovers 94 percent at its best ramp and 38 percent at 0.2 ns.
+
+The garbage. A reversible embedding keeps what an ordinary gate would
+throw away, and this one keeps 884 lines a round. A pipeline cannot
+carry 884 lines a stage for 117 stages, so each stage discards them every
+cycle. Discarding a rail charged to 1.8 V on 6 fF throws away the half
+CV2 stored on it, 9.72 fJ, which adiabatic operation would otherwise have
+returned:
+
+  Garbage discard:  884 x 9.72 fJ = 8.59 pJ per cycle.
+
+That alone is more than the whole static CMOS round.
+
+The alternative is not to discard but to uncompute (Bennett): compute,
+copy the result out, run the computation backwards. In the same tool the
+garbage-free embedding is 5,730 gates against 1,765, so 3.2 times the
+logic. The adiabatic figure below is scaled by that factor; the Bennett
+netlist is an abstract reversible circuit, not a technology mapping, so
+the factor is an estimate.
+
+The result, one round, pJ:
+
+   ramp   cycle   pipeline | adiabatic   with     vs    | Bennett    vs
+     ns      ns        MHz |     logic  discard  CMOS   |   x3.2    CMOS
+   0.2     0.8      1250   |    13.45    22.04   0.33x  |   43.0    0.17x
+   0.5     2.0       500   |     5.98    14.57   0.50x  |   19.1    0.38x
+   1       4         250   |     3.22    11.81   0.62x  |   10.3    0.71x
+   2       8         125   |     1.83    10.43   0.70x  |    5.9    1.24x
+   5      20          50   |     1.10     9.69   0.75x  |    3.5    2.07x
+  10      40          25   |     1.00     9.60   0.76x  |    3.2    2.27x
+  20      80          12.5 |     1.22     9.81   0.74x  |    3.9    1.87x
+  50     200           5   |     2.03    10.62   0.68x  |    6.5    1.12x
+ 100     400           2.5 |     3.29    11.88   0.61x  |   10.5    0.69x
+
+  "vs CMOS" is 7.27 pJ divided by the adiabatic figure; above 1 means
+  adiabatic wins.
+
+What it says.
+
+1. An adiabatic SHA-256 pipeline that discards its garbage never beats
+   static CMOS on this process, at any ramp. Its best is 0.76 of CMOS,
+   and the discard is the reason: the embedding's garbage costs more to
+   throw away than the whole conventional round costs to compute.
+
+2. With uncomputation it wins, but only slowly: nothing above 125 MHz,
+   2.3 times at 25 MHz, and losing again below 5 MHz as leakage takes
+   over. The 2.3 is bought with 3.2 times the logic and a 40 ns cycle;
+   a static CMOS round on this process clocks at several hundred MHz, so
+   matching its throughput takes roughly ten times the silicon.
+
+3. Neither figure includes the power-clock generator. Energy the logic
+   returns to the clock is only saved if the resonator keeps it; Vaire's
+   first chip recovered about half. Nor do they include interconnect,
+   which took Gazziro and Assumpcao's hybrid from a 31 percent advantage
+   to 16. Both move the adiabatic side the wrong way.
+
+So, for mining on a 130 nm open process: reversible logic can cut the
+energy of a SHA-256 round by about two times, at ten times the area and
+before clock-generator and wiring losses. That is a real but modest
+gain, not a change in kind.
+
+What is not done. Full-circuit SPICE of either side (the 6,000-transistor
+round did not fit this machine's memory; the cell-level sum is the
+standard substitute and the thing to validate first on a larger one).
+Pebble-game cleanup in place of plain Bennett, which the Revs compiler
+showed can cut the space cost substantially. The 2LAL and S2LAL families,
+which the tool maps at four times the devices. A power-clock generator
+model, so the curve has a resonator Q on it. And the sensitivity to
+transistor sizing and rail load, both of which were set once and not
+swept.
+
+Reproduce. Everything is in this directory: cmos/ (synthesis script,
+liberty filter, Verilog to SPICE converter, cell netlist), cells/ (the
+per-cell characterisation script and its decks), adia/ (the ramp sweep).
+Tools: Yosys 0.33, ngspice 42, sky130A from ciel, RENESIS v92.6.
+
+
+Added 2026-12-18 morning.
+
+Method check. The cell-sum method was tested against full-circuit SPICE
+on a block that fits this machine: a 32-bit ripple adder from the same
+flow, 96 cells. Full circuit, 16 random vectors: 1.052 pJ per evaluation.
+Cell sum, same procedure as the round: 0.87 pJ. The sum is 17 percent
+low. The difference is glitching in the carry chain, several transitions
+on one node per evaluation, which a per-cell characterisation with clean
+inputs cannot see. The SHA-256 round holds four or five such adders, so
+the static CMOS figure should be read as a range:
+
+  Static CMOS round:  7.27 pJ (cell sum) to about 8.5 pJ (with a 17
+  percent glitch correction). The upper figure is the fairer one.
+
+The correction is one-sided. Four-phase dual-rail adiabatic logic has no
+glitches: every node swings exactly once a cycle, on the clock. So the
+adiabatic cell sum stands as it is, and the comparison moves slightly in
+adiabatic logic's favour.
+
+The power clock. The logic's net dissipation above is what is lost in
+the gates. What it hands back to the clock each cycle, half CV2 per
+switched rail, is saved only if the clock generator keeps it. For the
+round that circulating energy is 2,224 cells x 9.72 fJ = 21.6 pJ per
+cycle, three times the whole static CMOS round. A generator that returns
+a fraction eta of it loses the rest, and the loss sits on top of the
+logic figure. Bennett round, CMOS at 7.27 pJ divided by adiabatic, by
+ramp and eta:
+
+  Bennett factor 2.0 (compute + uncompute; the copy-out is small):
+   ramp ns   MHz | eta=1.0  0.95   0.90   0.80   0.70   0.50
+      1      250 |   1.13   0.85   0.68   0.48   0.37   0.26
+      2      125 |   1.98   1.25   0.91   0.59   0.44   0.29
+      5       50 |   3.31   1.67   1.11   0.67   0.48   0.31
+     10       25 |   3.62   1.74   1.15   0.68   0.49   0.31
+     20       12.5|  2.99   1.58   1.08   0.66   0.47   0.30
+     50        5 |   1.79   1.17   0.87   0.57   0.43   0.28
+
+  Bennett factor 3.2 (the tool's garbage-free embedding), best row:
+     10       25 |   2.27   1.09   0.72   0.43   0.30   0.19
+
+  Break-even recovery efficiency at the best ramp:
+    factor 2.0:  eta = 0.878 against CMOS at 7.27 pJ, 0.85 against 8.5
+    factor 3.2:  eta = 0.941 against 7.27, 0.92 against 8.5
+  Below these, static CMOS wins at every ramp.
+
+This is the governing number. Because the energy that circulates is
+three times what CMOS spends, the recovery path has to be better than
+about 88 percent before any of the logic's savings reach the wall. The
+one reversible chip measured so far recovered about half. On the
+simplest resonator model, where the fraction lost a cycle is of order
+2 pi over Q, 88 percent asks for Q of order 50 and 94 percent for Q of
+order 100, which is beyond on-chip inductors at tens of MHz and in the
+range of off-chip or MEMS resonators. That model is rough and is stated
+here only to give the scale.
+
+On the Bennett factor. 3.2 is the gate ratio of the tool's garbage-free
+embedding to its default one. A pipelined adiabatic stage that computes,
+copies its 256 outputs forward and uncomputes needs the forward network,
+its mirror, and 256 dual-rail copy gates: 2 x 8,898 + about 1,000
+devices, a factor near 2.1. Both are reported; the truth for a mapped
+design lies between them and closer to 2.1.
+
+Sensitivity. Rail load 3, 6, 12 fF: cell dissipation at the 10 ns ramp
+0.37, 0.45, 0.70 fJ, recovery 92 to 96 percent. Larger loads raise the
+circulating energy and the discard cost in proportion, so they raise the
+eta requirement; the conclusions hold at all three. Transistor width
+(nfet/pfet) 0.5/1, 1/2, 2/4, 4/8 um at 6 fF: 0.42, 0.45, 0.66, 1.04 fJ
+at 10 ns. The 1/2 um used throughout is near the optimum; wider devices
+add leakage and gate capacitance faster than they cut channel resistance.
+
+Revised conclusion. On SKY130 at 1.8 V, a reversible SHA-256 round beats
+static CMOS only if all three hold at once: the garbage is uncomputed
+rather than discarded (3.2 times the logic by the tool, about 2.1 by
+construction), the pipeline runs at 125 MHz or slower (best near 25 MHz),
+and the power clock returns at least 85 to 94 percent of what it
+circulates. Under those conditions the gain is 2 to 3.6 times per round
+before interconnect. Miss the third condition and CMOS wins everywhere.
+For a 130 nm mining chip the practical answer is therefore no, unless
+an external high-Q resonator is part of the design, and then the gain
+is a small integer at roughly ten times the area.
