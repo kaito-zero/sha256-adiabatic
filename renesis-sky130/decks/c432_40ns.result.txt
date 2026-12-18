@@ -1,0 +1,3 @@
+ediss               =  -3.01314e-12 from=  3.20000e-07 to=  6.40000e-07
+eup                 =  -5.98335e-12 from=  3.20000e-07 to=  6.40000e-07
+RESULT e_diss_per_cycle 1.50657E-12 e_up_per_cycle 2.99168E-12
