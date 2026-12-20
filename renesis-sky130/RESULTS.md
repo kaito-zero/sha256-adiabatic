@@ -60,17 +60,33 @@ implementations:
 It defaults to zero. Every shipped technology file is unchanged:
 tgate_sl6 gives 0.707608 pJ on c432 and 1.57978 pJ on c1355, as before.
 With tgate_sky130 the C engine and the Python driver agree to the last
-printed digit (c17 0.133488 pJ, c432 6.10364 pJ).
+printed digit (c17 0.133488 pJ; c432 6.10364 pJ uncapped, 6.27679 pJ
+capped).
+
+The model figures are the capped ones, since `--spice-gen` writes the capped
+map (690 devices for c432).
 
 | Circuit | Model, no diffusion | Model, with c_diff | SPICE (2 x up-ramp) | Model / SPICE |
 |---|---:|---:|---:|---:|
 | c17 | 0.0109 pJ | 0.1335 pJ | 0.1302 pJ | 1.03 |
-| c432 | 2.43 pJ | 6.10 pJ | 6.02 pJ | 1.01 |
+| c432 | 2.43 pJ | 6.28 pJ | 6.02 pJ | 1.04 |
+| chain, two levels | | 0.2843 pJ | 0.2207 pJ | 1.29 |
 
 c432 SPICE: up-ramp energy 3.010 pJ per cycle at a 10 ns ramp, 2.992 pJ at
-40 ns. With the diffusion term the model is within 1 to 3 percent of SPICE
-on both circuits; without it, it sees 8 percent of c17's circulating charge
+40 ns. With the diffusion term the model is within 3 to 4 percent of SPICE
+on c17 and c432; without it, it sees 8 percent of c17's circulating charge
 and 40 percent of c432's.
+
+Correction, 2026-12-20: an earlier version of this table gave c432 as
+6.10 pJ, ratio 1.01. That was the uncapped figure; the deck is the capped
+map, and the right comparison is 6.28 pJ, ratio 1.04.
+
+The term is a first-order estimate, not an exact count. It bills two
+terminals for every device, every cycle, but with the input values in the
+deck only 28 of c17's 44 terminals sit on nodes that swing, so the close
+agreement on c17 and c432 also covers charge the term does not model,
+probably the channel charge of conducting devices. On the two-level chain
+it is 29 percent high. Treat it as a starting point.
 
 ## Why it matters
 
@@ -142,8 +158,24 @@ whole adiabatic budget.
 
 ## Reproduce
 
+`repro/` re-creates every figure here on a clean machine with one command:
+
+    cd repro && python3 run_all.py            c17, chain, extraction: about 4 minutes
+    python3 run_all.py --full                 adds c432: about 25 minutes more
+
+It needs python3, ngspice and the sky130 models, and prints each measurement
+next to the recorded value; `repro/README.md` has the setup and
+`repro/reference/results.txt` the full output on my side. An unmodified v92.6
+writes the same c17 and c432 decks given only the technology file. It maps the
+chain to three levels rather than two, because the patched mapper counts
+diffusion in its cost, and that three-level map shows the same floor
+(33.8, 17.7 and 14.1 fJ at 3, 10 and 40 ns).
+
+The files the results above came from:
+
     extract/extract.sp, extract/ron_dc.sp     the five parameters
-    tools/sky130ize.py                        a --spice-gen deck to a sky130 measurement deck
+    tools/sky130ize.py                        a --spice-gen deck to a sky130 measurement deck;
+                                              the model library is an argument or $SKY130_LIB
     decks/                                    c17, chain and c432 at several ramps, with logs
     retractile/make_retractile.py             the same chain deck, clock order changed
     tgate_sky130.json                         the technology file

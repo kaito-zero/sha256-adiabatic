@@ -1,0 +1,55 @@
+python3 run_all.py --full --renesis <checkout>
+Ubuntu 24.04, ngspice 42, sky130A from ciel at 354ca965 (tt, 27 C), RENESIS v92.6 at 9ff5161
+
+library: ~/.ciel/sky130A/libs.tech/ngspice/sky130.lib.spice
+
+1. SPICE, energy per cycle from the four power-clock sources
+   circuit         ramp    dissipated   (recorded)      up-ramp   (recorded)
+   c17              1 ns      3.682 fJ     3.682 fJ     66.38 fJ     66.38 fJ
+   c17              3 ns      1.539 fJ     1.539 fJ     65.29 fJ     65.29 fJ
+   c17             10 ns      1.110 fJ     1.110 fJ     65.08 fJ     65.08 fJ
+   c17             30 ns      1.547 fJ     1.547 fJ     65.38 fJ     65.38 fJ
+   c17            100 ns      3.001 fJ     3.001 fJ     66.49 fJ     66.49 fJ
+   c17 no load     10 ns      0.996 fJ     0.996 fJ     59.56 fJ     59.56 fJ
+   chain            3 ns     12.538 fJ    12.538 fJ    112.05 fJ    112.05 fJ
+   chain           10 ns      8.179 fJ     8.179 fJ    110.37 fJ    110.37 fJ
+   chain           40 ns      8.015 fJ     8.015 fJ    110.03 fJ    110.03 fJ
+   chain retr       3 ns      5.915 fJ     5.915 fJ    109.74 fJ    109.74 fJ
+   chain retr      10 ns      3.108 fJ     3.108 fJ    108.77 fJ    108.77 fJ
+   chain retr      40 ns      3.707 fJ     3.707 fJ    108.83 fJ    108.83 fJ
+   chain v92.6      3 ns     33.823 fJ    33.823 fJ    168.49 fJ    168.49 fJ
+   chain v92.6     10 ns     17.671 fJ    17.671 fJ    165.92 fJ    165.92 fJ
+   chain v92.6     40 ns     14.082 fJ    14.082 fJ    164.62 fJ    164.62 fJ
+   c432            10 ns   1713.310 fJ  1713.300 fJ   3009.63 fJ   3009.60 fJ
+   c432            40 ns   1506.570 fJ  1506.600 fJ   2991.68 fJ   2991.70 fJ
+
+2. What the clocks circulate (twice the up-ramp energy at 10 ns) against the model's cycle energy
+   circuit           SPICE       v92.6  ratio   with c_diff  ratio
+   c17           0.1302 pJ   0.0109 pJ   0.08     0.1335 pJ   1.03
+   c432          6.0193 pJ   2.4316 pJ   0.40     6.2768 pJ   1.04
+   chain         0.2207 pJ                        0.2843 pJ   1.29
+   chain v92.6   0.3318 pJ   0.0264 pJ   0.08  
+
+3. Dissipation against ramp time. Adiabatic loss falls as the ramp slows; a floor does not.
+   c17          1 ns 3.68 fJ   3 ns 1.54 fJ   10 ns 1.11 fJ   30 ns 1.55 fJ   100 ns 3.00 fJ
+   chain        3 ns 12.54 fJ   10 ns 8.18 fJ   40 ns 8.02 fJ
+   chain retr   3 ns 5.92 fJ   10 ns 3.11 fJ   40 ns 3.71 fJ
+   chain v92.6  3 ns 33.82 fJ   10 ns 17.67 fJ   40 ns 14.08 fJ
+   c432         10 ns 1713.31 fJ   40 ns 1506.57 fJ
+   chain, 10 ns: 4-phase minus retractile = 5.07 fJ; half C V^2 of the stranded output rail = 5.51 fJ
+
+4. Extraction decks
+   c_gate_pair_fF = 2.161
+   r_on_ohm = 9405   (at mid-rail)
+   c_diff_per_tg_node_fF = 0.8557
+   r_on over the swing: 744 to 10273 ohm, mean 3218 ohm
+
+5a. RENESIS v92.6 at 9ff5161, unmodified
+   c17    capped devices   22   capped cycle 0.0108864 pJ   --spice-gen output matches decks/c17.sp
+   c432   capped devices  690   capped cycle 2.43156 pJ   --spice-gen output matches decks/c432.sp
+   chain  capped devices   75   capped cycle 0.0264384 pJ   --spice-gen output matches decks/chain_v926.sp
+
+5b. The same with PR #2 applied (renesis-c_diff.patch)
+   c17    capped devices   22   capped cycle 0.133488 pJ   --spice-gen output matches decks/c17.sp
+   c432   capped devices  690   capped cycle 6.27679 pJ   --spice-gen output matches decks/c432.sp
+   chain  capped devices   40   capped cycle 0.284342 pJ   --spice-gen output matches decks/chain.sp

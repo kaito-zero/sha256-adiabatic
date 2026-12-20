@@ -1,0 +1,150 @@
+diff --git a/csrc/renesis_cfg.c b/csrc/renesis_cfg.c
+index f3fa382..adc0111 100644
+--- a/csrc/renesis_cfg.c
++++ b/csrc/renesis_cfg.c
+@@ -196,7 +196,7 @@ int rcfg_load_technology(RenesisCfg *c, const char *bundle_root,
+     c->t_gate_overhead_dev = c->t_out_self_load_dev = -1;
+     c->t_clock_load_dev = c->t_static_mult = c->t_buf_dev = -1;
+     c->t_nonadiabatic_residue = -1.0;
+-    c->t_c_dev_ff = c->t_c_out_ff = c->t_v = -1.0;
++    c->t_c_dev_ff = c->t_c_out_ff = c->t_v = c->t_c_diff_ff = -1.0;
+     c->nmos_only = -1;                          /* v90.6 */
+     par = rj_get(t, "parameters");
+     if (par) {
+@@ -208,6 +208,7 @@ int rcfg_load_technology(RenesisCfg *c, const char *bundle_root,
+         c->t_nonadiabatic_residue = rj_num(par, "nonadiabatic_residue", -1.0);
+         c->t_c_dev_ff          = rj_num(par, "c_dev_ff", -1.0);
+         c->t_c_out_ff          = rj_num(par, "c_out_ff", -1.0);
++        c->t_c_diff_ff         = rj_num(par, "c_diff_ff", -1.0);
+         c->t_v                 = rj_num(par, "v", -1.0);
+         c->series_limit = (int)rj_num(par, "series_limit", 6);
+         c->series_cap   = (int)rj_num(par, "series_cap", 6);
+diff --git a/csrc/renesis_cfg.h b/csrc/renesis_cfg.h
+index 84d2ff0..2111efa 100644
+--- a/csrc/renesis_cfg.h
++++ b/csrc/renesis_cfg.h
+@@ -105,7 +105,7 @@ typedef struct {
+      * tool: the file is authoritative wherever it speaks. */
+     int    t_gate_overhead_dev, t_out_self_load_dev, t_clock_load_dev;
+     int    t_static_mult, t_buf_dev;
+-    double t_nonadiabatic_residue, t_c_dev_ff, t_c_out_ff, t_v;
++    double t_nonadiabatic_residue, t_c_dev_ff, t_c_out_ff, t_v, t_c_diff_ff;
+     const char *tech_desc, *tech_role, *mapper_kind;
+     const char *mapper_family;   /* built-in family to map with */
+ 
+diff --git a/csrc/renesis_main.c b/csrc/renesis_main.c
+index bda0a24..b197d18 100644
+--- a/csrc/renesis_main.c
++++ b/csrc/renesis_main.c
+@@ -802,7 +802,7 @@ int main(int argc, char **argv)
+                            cfg.t_v, cfg.t_nonadiabatic_residue,
+                            cfg.t_gate_overhead_dev, cfg.t_out_self_load_dev,
+                            cfg.t_clock_load_dev, cfg.t_static_mult,
+-                           cfg.t_buf_dev);
++                           cfg.t_buf_dev, cfg.t_c_diff_ff);
+     tech_set_e2_opts(cfg.auto_e2, cfg.e2_forest_ms, 0.0);
+     tech_set_b1(strcmp(cfg.absorb_fo1, "off") != 0);
+ 
+diff --git a/csrc/rsynth.h b/csrc/rsynth.h
+index 57ee6dd..661ee2e 100644
+--- a/csrc/rsynth.h
++++ b/csrc/rsynth.h
+@@ -483,7 +483,8 @@ void tech_set_b1(int on);
+ void tech_set_family_energy(const char *mapper_family,
+                             double c_dev_ff, double c_out_ff, double v,
+                             double residue, int ohdev, int selfload,
+-                            int clock_load, int static_mult, int buf_dev);
++                            int clock_load, int static_mult, int buf_dev,
++                            double c_diff_ff);
+ void tech_clear_family_energy(void);
+ void tech_set_family_params(int series_limit, int n_phases, int overhead,
+                             int pipelined);
+diff --git a/csrc/rsynth_tech.c b/csrc/rsynth_tech.c
+index 330d9a6..89008ab 100644
+--- a/csrc/rsynth_tech.c
++++ b/csrc/rsynth_tech.c
+@@ -3354,6 +3354,7 @@ typedef struct {
+     double nonadiabatic_residue;
+     int    gate_overhead_dev, out_self_load_dev;
+     int    static_mult, buf_dev, clock_load_dev;
++    double c_diff_ff;          /* diffusion per channel terminal; 0 = off */
+ } FamEnergy;
+ 
+ /* mirrors tech_families.py; V_NOM = 1.1, C_DEV_FF = 1.70.  The residue for
+@@ -3373,6 +3374,7 @@ static void fam_energy(const char *family, FamEnergy *e) {
+     e->static_mult = 1;
+     e->buf_dev = 2;
+     e->clock_load_dev = 0;
++    e->c_diff_ff = 0.0;
+     if (!strcmp(family, "tgate")) { /* defaults */ }
+     else if (!strcmp(family, "pfal")) {
+         e->c_dev_ff = C_DEV_FF / 2.0; e->gate_overhead_dev = 4;
+@@ -3416,7 +3418,8 @@ static void fam_energy(const char *family, FamEnergy *e) {
+ void tech_set_family_energy(const char *mapper_family,
+                             double c_dev_ff, double c_out_ff, double v,
+                             double residue, int ohdev, int selfload,
+-                            int clock_load, int static_mult, int buf_dev)
++                            int clock_load, int static_mult, int buf_dev,
++                            double c_diff_ff)
+ {
+     g_fe_file_set = 0;                 /* baseline fetch must see the table */
+     fam_energy(mapper_family, &g_fe_file);
+@@ -3429,6 +3432,7 @@ void tech_set_family_energy(const char *mapper_family,
+     if (clock_load >= 0) g_fe_file.clock_load_dev = clock_load;
+     if (static_mult > 0) g_fe_file.static_mult = static_mult;
+     if (buf_dev    > 0)  g_fe_file.buf_dev = buf_dev;
++    if (c_diff_ff  > 0)  g_fe_file.c_diff_ff = c_diff_ff;
+     g_fe_file_set = 1;
+ }
+ 
+@@ -3543,10 +3547,12 @@ static void ter_core(const TechMap *m, const RNet *nl, int trials,
+             load[m->gates[i].name] += (double)fe.out_self_load_dev;
+ 
+     const int mult = fe.static_mult;
+-    long devices = 0;
+-    for (int i = 0; i < m->n_gates; i++)
+-        devices += t_devices(m->gates[i].pos) + t_devices(m->gates[i].neg)
+-                 + fe.gate_overhead_dev;
++    long devices = 0, devices_structural = 0;
++    for (int i = 0; i < m->n_gates; i++) {
++        int d = t_devices(m->gates[i].pos) + t_devices(m->gates[i].neg);
++        devices_structural += d;
++        devices += d + fe.gate_overhead_dev;
++    }
+     devices *= mult;
+     const int buf_stages = m->pipelined ? m->buf_stages : 0;
+     if (buf_stages) devices += (long)mult * buf_stages * fe.buf_dev;
+@@ -3577,6 +3583,12 @@ static void ter_core(const TechMap *m, const RNet *nl, int trials,
+     if (buf_stages) c_cycle += (double)mult * buf_stages * fe.buf_dev * c_dev;
+     if (fe.clock_load_dev)
+         c_cycle += (double)mult * m->n_gates * fe.clock_load_dev * c_dev;
++    /* diffusion on every pass device's two channel terminals; zero unless a
++     * technology file sets c_diff_ff.  Same association as Python:
++     *     mult * devices_structural * 2 * c_diff                         */
++    if (fe.c_diff_ff > 0)
++        c_cycle += (double)mult * (double)devices_structural * 2.0
++                   * (fe.c_diff_ff * 1e-15);
+ 
+     const double v = fe.v;
+     const double cv2_cycle = c_cycle * v * v;
+diff --git a/scripts_adiabatic/tech_map.py b/scripts_adiabatic/tech_map.py
+index 0d9edfc..a162351 100644
+--- a/scripts_adiabatic/tech_map.py
++++ b/scripts_adiabatic/tech_map.py
+@@ -2171,6 +2171,16 @@ def energy_report(m, trials=256, seed=3, charge_pi=False, act=True,
+     clk = fam.get("clock_load_dev", 0)
+     if clk:
+         c_cycle += mult * len(m["gates"]) * clk * c_dev
++    # diffusion: every pass device's two channel terminals sit on nodes the
++    # power clock drives (the clock rail itself, series-internal nodes, the
++    # gate output), and each terminal adds its junction and overlap charge
++    # whether or not the device conducts.  The gate-literal loads above do not
++    # include it.  Zero unless a technology file sets c_diff_ff, so every
++    # shipped family is unchanged; tgate_sky130 sets it from SPICE, where it is
++    # most of the circulating charge (see config/technology/tgate_sky130.json).
++    c_diff = fam.get("c_diff_ff", 0.0) * 1e-15
++    if c_diff:
++        c_cycle += mult * devices_structural * 2 * c_diff
+     v = fam["v"]
+     cv2_cycle = c_cycle * v * v
+     # activity-weighted: measured output toggle rates.
