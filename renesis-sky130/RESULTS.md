@@ -81,6 +81,25 @@ Correction, 2026-12-20: an earlier version of this table gave c432 as
 6.10 pJ, ratio 1.01. That was the uncapped figure; the deck is the capped
 map, and the right comparison is 6.28 pJ, ratio 1.04.
 
+Correction, 2026-12-20, later the same day: every figure in this table was
+measured on the decks as generated, and in those decks the pMOS bulk floats.
+The generator writes it as `VDDB` inside the `RNS_TG` subcircuit, which is not
+a port and is not declared `.global`, so ngspice gives every instance its own
+unconnected bulk node. The technology file's constants were extracted with the
+bulk tied, so the fair comparison ties it too (`.global VDDB`):
+
+| Circuit | SPICE, bulk floating | SPICE, bulk tied | Model, with c_diff | Model / tied |
+|---|---:|---:|---:|---:|
+| c17 | 0.130 pJ | 0.150 pJ | 0.1335 pJ | 0.89 |
+| c432 | 6.02 pJ | 7.09 pJ | 6.28 pJ | 0.89 |
+| chain, two levels | 0.221 pJ | 0.272 pJ | 0.284 pJ | 1.04 |
+
+With the bulk tied the model is about 11 percent low on c17 and c432 and
+4 percent high on the chain: a narrower spread than the floating figures
+gave. The stranded-charge floor below is still there with the bulk tied, and
+larger (c432: 2.49 pJ at 10 ns, 2.07 pJ at 40 ns). A per-gate breakdown, with
+the bulk tied, is in https://github.com/kaito-zero/renesis-ledger
+
 The term is a first-order estimate, not an exact count. It bills two
 terminals for every device, every cycle, but with the input values in the
 deck only 28 of c17's 44 terminals sit on nodes that swing, so the close
